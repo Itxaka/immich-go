@@ -137,6 +137,26 @@ immich-go upload from-google-photos [options] <takeout-path>
 | `-t, --include-trashed`   | `false` | Import trashed photos              |
 | `-p, --include-partner`   | `true`  | Import partner's photos            |
 
+### Locked Folder
+
+Photos flagged as `inLockedFolder: true` in their supplemental JSON are
+uploaded directly into Immich's locked folder (`visibility=locked`). They
+never touch the timeline. Requires Immich server `1.128.0` or newer; on older
+servers the assets are left on the regular timeline and a single warning is
+logged per session.
+
+The Google Photos description, GPS and rating are dropped for locked assets:
+editing an asset that already lives in the locked folder requires an
+elevated session, and Immich's `/auth/session/unlock` endpoint currently
+rejects API-key authentication (it returns 400 "This endpoint can only be
+used with a session token") even though the OpenAPI spec advertises
+`api_key` support. The metadata PATCH is skipped silently to avoid one
+`no asset.update access` error per file; a single warning is logged per
+session so the loss is not silent. Capture date is preserved because it
+travels in on the upload form itself. Full metadata parity would need
+Immich to accept API keys on `/auth/session/unlock` (upstream bug) or a
+login-based flow in immich-go, neither of which is done here.
+
 ### Album Options
 
 | Option                      | Default | Description                          |

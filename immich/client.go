@@ -37,6 +37,21 @@ func (ic *ImmichClient) Version() *semver.Version {
 	return ic.serverVersion
 }
 
+// lockedVisibilityMinVersion is the first Immich server version that supports
+// the "locked folder" visibility on the asset upload endpoint.
+var lockedVisibilityMinVersion = semver.MustParse("1.128.0")
+
+// SupportsLockedVisibility reports whether the connected server accepts
+// `visibility=locked` on the upload endpoint. The server version must be
+// populated (typically via GetAboutInfo) before calling this method; if it
+// is not, this returns false so callers fall back to the default visibility.
+func (ic *ImmichClient) SupportsLockedVisibility() bool {
+	if ic.serverVersion == nil {
+		return false
+	}
+	return !ic.serverVersion.LessThan(lockedVisibilityMinVersion)
+}
+
 func (ic *ImmichClient) SetEndPoint(endPoint string) {
 	ic.endPoint = endPoint
 }

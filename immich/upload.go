@@ -136,12 +136,29 @@ func (ic *ImmichClient) prepareCallValues(la *assets.Asset, s fs.FileInfo, ext, 
 
 	callValues["duration"] = "0"
 	callValues["isReadOnly"] = "false"
-	if la.Archived {
-		callValues["visibility"] = "archive"
-	} else {
-		callValues["visibility"] = "timeline"
-	}
+	callValues["visibility"] = ic.resolveVisibility(la)
 	return callValues
+}
+
+// resolveVisibility picks the Immich `visibility` form-field value for an
+// asset upload. An explicit Visibility on the asset wins; otherwise we fall
+// back to the legacy Archived-or-timeline behavior.
+//
+// Locked assets are uploaded straight to `visibility=locked`. The follow-up
+// metadata PATCH will only succeed when the session has been elevated via
+// POST /auth/session/unlock (see --pin-code); when the session is not
+// elevated the caller skips the metadata PATCH silently for locked assets.
+// On servers older than Immich 1.128 the caller has already downgraded
+// Visibility to Unknown via enforceLockedVisibilitySupport.
+func (ic *ImmichClient) resolveVisibility(la *assets.Asset) string {
+	switch la.Visibility {
+	case assets.VisibilityLocked, assets.VisibilityArchive, assets.VisibilityTimeline, assets.VisibilityHidden:
+		return string(la.Visibility)
+	}
+	if la.Archived {
+		return string(assets.VisibilityArchive)
+	}
+	return string(assets.VisibilityTimeline)
 }
 
 func (ic *ImmichClient) writeMultipartFields(m *multipart.Writer, callValues map[string]string) error {

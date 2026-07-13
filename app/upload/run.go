@@ -435,6 +435,8 @@ func (uc *UpCmd) uploadAsset(ctx context.Context, a *assets.Asset) (string, erro
 		a.AddTag(tag)
 	}
 
+	uc.enforceLockedVisibilitySupport(a)
+
 	ar, err := uc.client.Immich.AssetUpload(ctx, a)
 	if err != nil {
 		// Record upload error
@@ -468,6 +470,24 @@ func (uc *UpCmd) uploadAsset(ctx context.Context, a *assets.Asset) (string, erro
 		// metadata from application (immich or google photos) are forced.
 		// if a.Description != "" || (a.Latitude != 0 && a.Longitude != 0) || a.Rating != 0 || !a.CaptureDate.IsZero() {
 		a.UseMetadata(a.FromApplication)
+
+		// Editing an asset that already lives in the locked folder needs an
+		// elevated session, which the Immich API only grants to session
+		// tokens from /auth/login — API keys are rejected on
+		// /auth/session/unlock despite what the OpenAPI spec says (returns
+		// 400 "This endpoint can only be used with a session token"). Skip
+		// the PATCH silently for these assets so we don't spam the log with
+		// per-file "no asset.update access" errors; description, GPS and
+		// rating from the Google JSON are lost, capture date still rides in
+		// on the upload form itself. Warn once so the user knows.
+		if a.Visibility == assets.VisibilityLocked {
+			uc.lockedMetadataSkippedWarnOnce.Do(func() {
+				uc.app.Log().Warn("locked-folder assets: description, GPS and rating from Google Photos are dropped because Immich does not accept API-key auth on /auth/session/unlock (capture date is preserved)")
+			})
+			uc.assetIndex.addLocalAsset(a)
+			return ar.Status, nil
+		}
+
 		_, err := uc.client.Immich.UpdateAsset(ctx, a.ID, immich.UpdAssetField{
 			Description:      a.Description,
 			Latitude:         a.Latitude,
@@ -487,10 +507,35 @@ func (uc *UpCmd) uploadAsset(ctx context.Context, a *assets.Asset) (string, erro
 	return ar.Status, nil
 }
 
+// enforceLockedVisibilitySupport downgrades an asset flagged for the locked
+// folder when the connected Immich server predates the locked-folder feature.
+// A warning is emitted once per upload session so the user knows the affected
+// assets are landing on the regular timeline instead.
+func (uc *UpCmd) enforceLockedVisibilitySupport(a *assets.Asset) {
+	if a.Visibility != assets.VisibilityLocked {
+		return
+	}
+	if uc.client.Immich.SupportsLockedVisibility() {
+		return
+	}
+	uc.lockedUnsupportedWarnOnce.Do(func() {
+		v := "unknown"
+		if sv := uc.client.Immich.Version(); sv != nil {
+			v = sv.String()
+		}
+		uc.app.Log().Warn("Immich server does not support the locked folder feature; affected assets will be uploaded to the timeline instead",
+			"server_version", v,
+			"minimum_version", "1.128.0",
+		)
+	})
+	a.Visibility = assets.VisibilityUnknown
+}
+
 // replaceAsset replaces an asset on the server. It uploads the new asset, copies the metadata from the old one and deletes the old one.
 // https://github.com/immich-app/immich/pull/23172#issue-3542430029
 func (uc *UpCmd) replaceAsset(ctx context.Context, newAsset, oldAsset *assets.Asset) (string, error) {
 	// 1. Upload the new asset
+	uc.enforceLockedVisibilitySupport(newAsset)
 	ar, err := uc.client.Immich.AssetUpload(ctx, newAsset)
 	if err != nil {
 		// Record upload error

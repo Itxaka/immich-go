@@ -22,10 +22,11 @@ type GoogleMetaData struct {
 	GeoData            *googGeoData       `json:"geoData"`
 	Trashed            bool               `json:"trashed,omitempty"`
 	Archived           bool               `json:"archived,omitempty"`
-	URLPresent         googIsPresent      `json:"url,omitempty"`         // true when the file is an asset metadata
-	Favorited          bool               `json:"favorited,omitempty"`   // true when starred in GP
-	Enrichments        *googleEnrichments `json:"enrichments,omitempty"` // Album enrichments
-	People             []Person           `json:"people,omitempty"`      // People tags
+	URLPresent         googIsPresent      `json:"url,omitempty"`            // true when the file is an asset metadata
+	Favorited          bool               `json:"favorited,omitempty"`      // true when starred in GP
+	Enrichments        *googleEnrichments `json:"enrichments,omitempty"`    // Album enrichments
+	People             []Person           `json:"people,omitempty"`         // People tags
+	InLockedFolder     bool               `json:"inLockedFolder,omitempty"` // true when the asset is in the Google Photos "Locked Folder"
 	GooglePhotosOrigin struct {
 		FromPartnerSharing googIsPresent `json:"fromPartnerSharing,omitempty"` // true when this is a partner's asset
 	} `json:"googlePhotosOrigin"`
@@ -74,6 +75,7 @@ func (gmd GoogleMetaData) LogValue() slog.Value {
 		slog.Bool("Favorited", gmd.Favorited),
 		slog.Any("Enrichments", gmd.Enrichments),
 		slog.Any("People", gmd.People),
+		slog.Bool("InLockedFolder", gmd.InLockedFolder),
 		slog.Bool("FromPartnerSharing", bool(gmd.GooglePhotosOrigin.FromPartnerSharing)),
 	)
 }
@@ -87,6 +89,9 @@ func (gmd GoogleMetaData) AsMetadata(name fshelper.FSAndName, tagPeople bool) *a
 		Archived:    gmd.Archived,
 		Favorited:   gmd.Favorited,
 		FromPartner: gmd.isPartner(),
+	}
+	if gmd.InLockedFolder {
+		md.Visibility = assets.VisibilityLocked
 	}
 	if gmd.GeoDataExif != nil {
 		md.Latitude, md.Longitude = gmd.GeoDataExif.Latitude, gmd.GeoDataExif.Longitude

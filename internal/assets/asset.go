@@ -116,6 +116,9 @@ func (a *Asset) UseMetadata(md *Metadata) *Metadata {
 	a.Archived = md.Archived
 	a.Favorite = md.Favorited
 	a.Rating = int(md.Rating)
+	if md.Visibility != VisibilityUnknown {
+		a.Visibility = md.Visibility
+	}
 	a.MergeAlbums(md.Albums)
 	a.MergeTags(md.Tags)
 	return md

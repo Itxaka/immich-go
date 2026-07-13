@@ -8,19 +8,22 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/simulot/immich-go/internal/fshelper"
 )
 
 func TestPresentFields(t *testing.T) {
 	tcs := []struct {
-		name        string
-		json        string
-		isPartner   bool
-		isAlbum     bool
-		isAsset     bool
-		isFavorited bool
-		dateTaken   time.Time
-		title       string
-		persons     []string
+		name           string
+		json           string
+		isPartner      bool
+		isAlbum        bool
+		isAsset        bool
+		isFavorited    bool
+		inLockedFolder bool
+		dateTaken      time.Time
+		title          string
+		persons        []string
 	}{
 		{
 			name: "new_takeout_album_2025",
@@ -358,6 +361,27 @@ func TestPresentFields(t *testing.T) {
 			dateTaken: time.Date(2023, 6, 9, 10, 19, 47, 0, time.UTC),
 		},
 		{
+			name: "locked folder asset",
+			json: `{
+				"title": "IMG_LOCKED.jpg",
+				"description": "",
+				"photoTakenTime": {
+					"timestamp": "1687791968",
+					"formatted": "26 juin 2023, 15:06:08 UTC"
+				},
+				"inLockedFolder": true,
+				"googlePhotosOrigin": {
+					"mobileUpload": {
+						"deviceType": "IOS_PHONE"
+					}
+				}
+			}`,
+			isAsset:        true,
+			inLockedFolder: true,
+			title:          "IMG_LOCKED.jpg",
+			dateTaken:      time.Unix(1687791968, 0),
+		},
+		{
 			name: "bulgarian 1",
 			json: `{
   "title": "Фокус върху един ден"
@@ -402,8 +426,38 @@ func TestPresentFields(t *testing.T) {
 			if c.title != md.Title {
 				t.Errorf("expected Title to be %s, got %s", c.title, md.Title)
 			}
+			if c.inLockedFolder != md.InLockedFolder {
+				t.Errorf("expected InLockedFolder to be %t, got %t", c.inLockedFolder, md.InLockedFolder)
+			}
 			if reflect.DeepEqual(c.persons, md.People) {
 				t.Errorf("expected People to be %v, got %v", c.persons, md.People)
+			}
+		})
+	}
+}
+
+func TestAsMetadataInLockedFolder(t *testing.T) {
+	cases := []struct {
+		name           string
+		inLockedFolder bool
+		wantVisibility string
+	}{
+		{name: "locked folder asset yields locked visibility", inLockedFolder: true, wantVisibility: "locked"},
+		{name: "regular asset yields no visibility override", inLockedFolder: false, wantVisibility: ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			gmd := GoogleMetaData{
+				Title:          "IMG_0001.jpg",
+				InLockedFolder: c.inLockedFolder,
+				PhotoTakenTime: &googTimeObject{Timestamp: "1687791968"},
+			}
+			md := gmd.AsMetadata(fshelper.FSAndName{}, false)
+			if md == nil {
+				t.Fatalf("AsMetadata returned nil")
+			}
+			if got := string(md.Visibility); got != c.wantVisibility {
+				t.Errorf("Visibility = %q, want %q", got, c.wantVisibility)
 			}
 		})
 	}

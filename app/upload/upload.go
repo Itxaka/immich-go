@@ -3,6 +3,7 @@ package upload
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/simulot/immich-go/adapters"
@@ -77,6 +78,9 @@ type UpCmd struct {
 	tagsCache         *cache.CollectionCache[assets.Tag]   // List of tags present on the server
 	finished          bool                                 // the finish task has been run
 	infoCollector     *filenames.InfoCollector             // Collects information about the files being processed
+
+	lockedUnsupportedWarnOnce     sync.Once // Emit the "server does not support locked folder" warning at most once
+	lockedMetadataSkippedWarnOnce sync.Once // Emit the "session not elevated, metadata skipped" warning at most once
 }
 
 func (uc *UpCmd) RegisterFlags(flags *pflag.FlagSet) {
